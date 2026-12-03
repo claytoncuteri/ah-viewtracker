@@ -1,6 +1,7 @@
 import { num } from '../lib/num.js';
 import { fetchJson } from './http.js';
 import { collectInstagramPublic } from './public.js';
+import { ownerConnections } from '../lib/ig-owner.js';
 
 export function instagramEnabled(env) {
   return env.INSTAGRAM_PUBLIC !== '0' || instagramApiEnabled(env);
@@ -20,6 +21,12 @@ export async function collectInstagram(account, env) {
   const handle = account.platforms?.instagram?.handle;
   if (!handle) return { ok: false, error: 'No Instagram handle configured' };
   const username = String(handle).replace(/^@/, '');
+  // Owners who opened the private connect link are read through Instagram's own API.
+  const owner = ownerConnections(env);
+  if (owner) {
+    const result = await owner.collect(username);
+    if (result) return result;
+  }
   if (!instagramApiEnabled(env)) return collectInstagramPublic(username);
   let discovery = null;
   let lastError = 'Instagram Business Discovery failed';

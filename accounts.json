@@ -508,8 +508,8 @@
       "handle": "claytoncuteri_languages",
       "name": "Clayton Cuteri language channels",
       "category": "creators",
-      "enabled": false,
-      "notes": "Optional. Clayton's Spanish, Arabic, Portuguese, French, and Hindi channels, which post translated versions of his reels. Off by default; set enabled to true to count them.",
+      "enabled": true,
+      "notes": "Optional. Clayton's Spanish, Arabic, Portuguese, French, and Hindi channels, which post translated versions of his reels. Counted (enabled). Set enabled to false to leave them out.",
       "platforms": {
         "instagram": { "handles": ["claytoncuteriespanol", "claytoncuteriarabic", "claytoncuteriportugues", "claytoncuterifrancais", "claytoncuterihindi"] },
         "youtube": { "handles": ["ClaytonCuteriEspanol", "ClaytonCuteriArabic", "ClaytonCuteriPortugues", "ClaytonCuteriFrancais", "ClaytonCuteriHindi"] },

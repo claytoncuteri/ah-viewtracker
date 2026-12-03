@@ -154,3 +154,15 @@ What is read without keys:
 A failed read keeps the last good number and is never stored as zero. Optional repo secrets `YOUTUBE_API_KEY`, `X_BEARER_TOKEN`, `IG_BUSINESS_ACCOUNT_ID`, `IG_ACCESS_TOKEN` switch a platform to its official API.
 
 From any machine with push access, `./refresh.sh` collects and publishes in one command (`./refresh.sh --no-push` collects only).
+
+## Live Instagram counts (private connect link)
+
+Creators can connect their Instagram so the tracker reads the real view count of every post through Instagram's official API. The link is private (not on the site): `https://ah-viewtracker.vercel.app/api/ig-connect?invite=<IG_CONNECT_CODE>`.
+
+- Read-only (`instagram_business_basic`, `instagram_business_manage_insights`). Needs a Creator or Business Instagram account that is listed in `accounts.json`.
+- Login keys are encrypted with a key derived from `IG_APP_SECRET` and stored in a **private** Vercel Blob store (env prefix `IG_STORE`), never in this repo.
+- Each run reads up to 250 posts per account (`IG_OWNER_MAX_READS`); new posts every run, older posts about weekly. A big account appears after its first full pass; until then the previous reading stays.
+- A complete connected count replaces both the sample estimate and any `data/verified` file for that platform.
+- Keys last 60 days and refresh themselves while the job runs. If one breaks, the run log says so and the creator opens the link again.
+
+Setup: Meta app with "Instagram API with Instagram Login", redirect URI `https://ah-viewtracker.vercel.app/api/ig-callback`. Vercel env: `IG_APP_ID`, `IG_APP_SECRET`, `IG_CONNECT_CODE`, plus the Blob store (`IG_STORE_READ_WRITE_TOKEN`). GitHub Actions secrets: `IG_APP_ID`, `IG_APP_SECRET`, `IG_STORE_READ_WRITE_TOKEN`.

@@ -149,9 +149,9 @@ test('with no estimates or owner files, the label says every view was counted', 
 test('accounts with enabled false are listed but not collected', async () => {
   const config = JSON.parse(await readFile(path.join(process.cwd(), 'accounts.json'), 'utf8'));
   const optional = config.accounts.find((account) => account.id === 'claytoncuteri_languages');
-  assert.equal(optional.enabled, false);
-  assert.equal(activeConfig(config).accounts.some((account) => account.id === 'claytoncuteri_languages'), false);
-  assert.equal(activeConfig(config).accounts.length, config.accounts.length - 1);
+  const off = { accounts: config.accounts.map((account) => (account === optional ? { ...account, enabled: false } : account)) };
+  assert.equal(activeConfig(off).accounts.some((account) => account.id === 'claytoncuteri_languages'), false);
+  assert.equal(activeConfig(off).accounts.length, config.accounts.length - 1);
   assert.equal(activeConfig({ accounts: [{ ...optional, enabled: true }] }).accounts.length, 1);
   assert.equal(platformTargets('facebook', optional.platforms.facebook)[0].url, 'https://www.facebook.com/profile.php?id=61596841164364');
   assert.equal(platformTargets('youtube', optional.platforms.youtube).length, 5);
