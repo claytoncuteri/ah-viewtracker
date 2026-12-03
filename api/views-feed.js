@@ -1,3 +1,4 @@
+import { withViewEstimates } from '../lib/estimate.js';
 import { readSnapshot } from '../lib/store.js';
 
 export default async function handler(_req, res) {
@@ -13,7 +14,7 @@ export default async function handler(_req, res) {
     res.setHeader('content-type', 'application/json; charset=utf-8');
     res.setHeader('cache-control', 'public, max-age=30, stale-while-revalidate=60');
     res.setHeader('x-snapshot-source', source || 'unknown');
-    res.end(JSON.stringify(snapshot));
+    res.end(JSON.stringify(withViewEstimates(snapshot)));
   } catch (error) {
     res.statusCode = 500;
     res.setHeader('content-type', 'application/json; charset=utf-8');

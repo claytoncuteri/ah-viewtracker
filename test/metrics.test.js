@@ -2,13 +2,14 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { num, sumNumbers } from '../lib/num.js';
 import { mergePlatform, platformUrl, samePlatformHandle, sumObservations } from '../lib/platforms.js';
+import { instagramSampleEstimate, sampleEstimateNote, withViewEstimates } from '../lib/estimate.js';
 import { rankAccounts } from '../lib/aggregate.js';
 import { parseFacebookCounts } from '../collector/facebook.js';
 import { instagramFromProfile, instagramEmbedCounts } from '../collector/public.js';
 import { aggregate, DEFAULT_FILTER, growthFor, toggleSelection } from '../lib/aggregate.js';
 import { chooseRate, estimateAt, measuredRate } from '../lib/project.js';
 import { createLiveCounter, introDisplay, INTRO_MS } from '../lib/live.js';
-import { velocityFromVideos } from '../collector/tiktok.js';
+import { mergeTikTokObservations, velocityFromVideos } from '../collector/tiktok.js';
 import { combineTikTok, parseTikTokEmbed, parseTikTokProfile } from '../collector/tiktok.js';
 import { interpretApifyItems } from '../collector/apify-tiktok.js';
 
@@ -290,4 +291,169 @@ test('Instagram profile previews count distinct posts and only matched reel view
   assert.deepEqual([result.views, result.likes, result.comments, result.viewsComplete], [75, 18, 3, false]);
   assert.equal((await collect('99')).views, null);
   assert.equal(await instagramEmbedCounts(html, 'someone_else'), null);
+});
+
+test('a short TikTok list cannot replace a fuller stored total', () => {
+  const stored = {
+    views: 41003542,
+    viewsCounted: 1321,
+    viewsListed: 1260,
+    viewsComplete: false,
+    likes: 3100000,
+    comments: 36390,
+    viewsPerSecond: 0.34,
+    viewsNote: 'Sum of play counts on 1321 unique public videos. Not an estimate.',
+  };
+  const short = {
+    ok: true,
+    views: 1992680,
+    viewsCounted: 80,
+    viewsListed: 1260,
+    viewsComplete: true,
+    likes: 3101000,
+    comments: 10,
+    viewsPerSecond: 9,
+    source: 'tiktok-public-profile+ytdlp',
+  };
+  const kept = mergePlatform(stored, short, { checkedAt: '2026-12-03T02:22:47.594Z' });
+  assert.equal(kept.views, 41003542);
+  assert.equal(kept.viewsCounted, 1321);
+  assert.equal(kept.comments, 36390);
+  assert.equal(kept.viewsPerSecond, 0.34);
+  assert.equal(kept.likes, 3101000);
+  const marianne = mergePlatform(
+    { views: 1963226, viewsCounted: 1415, viewsListed: 1368, viewsComplete: false },
+    { ok: true, views: 89761, viewsCounted: 40, viewsListed: 1368, viewsComplete: false },
+  );
+  assert.equal(marianne.views, 1963226);
+  const longer = mergePlatform(stored, { ...short, views: 41100000, viewsCounted: 1322, viewsComplete: false });
+  assert.equal(longer.views, 41100000);
+  assert.equal(longer.viewsCounted, 1322);
+});
+
+test('a full recount can replace a stored total that is far above the listed video count', () => {
+  const doubled = { views: 80000000, viewsCounted: 2520, viewsListed: 1260, viewsComplete: false };
+  const full = mergePlatform(doubled, { ok: true, views: 41000000, viewsCounted: 1260, viewsListed: 1260, viewsComplete: true });
+  assert.equal(full.views, 41000000);
+  const stillShort = mergePlatform(doubled, { ok: true, views: 1992680, viewsCounted: 80, viewsListed: 1260, viewsComplete: false });
+  assert.equal(stillShort.views, 80000000);
+});
+
+test('within one TikTok collect, more videos counted beat a shorter complete list', () => {
+  const merged = mergeTikTokObservations(
+    { ok: true, source: 'ytdlp', views: 41000000, viewsCounted: 1321, viewsListed: 1260, viewsComplete: false, followers: 13600 },
+    { ok: true, source: 'apify', views: 2000000, viewsCounted: 80, viewsListed: 1260, viewsComplete: true, followers: 13600 },
+  );
+  assert.equal(merged.views, 41000000);
+  assert.equal(merged.viewsCounted, 1321);
+});
+
+test('Clayton and Brandon Instagram views are the sample average times post count', () => {
+  const snapshot = {
+    meaning: 'Recorded views.',
+    projection: { recorded: 1000, perSecond: 0.5, anchorAt: '2026-12-03T00:00:00.000Z' },
+    accounts: [
+      {
+        id: 'claytoncuteri', name: 'Clayton Cuteri', handle: 'claytoncuteri', category: 'creators',
+        platforms: {
+          instagram: { handle: 'claytoncuteri', views: 280084, likes: 39203, comments: 1611, viewsCounted: 6, viewsListed: 1065, posts: 1065, viewsComplete: false },
+          youtube: { handle: 'ClaytonCuteriACP', views: 18887443, viewsComplete: true },
+        },
+      },
+      {
+        id: 'brandon_conceicao', name: 'Brandon Conceicao', handle: 'brandon_conceicao', category: 'creators',
+        platforms: {
+          instagram: { handle: 'brandon_conceicao', views: 290391, likes: 44707, viewsCounted: 7, posts: 372, viewsComplete: false },
+        },
+      },
+      {
+        id: 'drserbyn', name: 'Dr. Marianne Serbyn', handle: 'drserbyn', category: 'creators',
+        platforms: {
+          instagram: { handle: 'drserbyn', views: 25718, viewsCounted: 6, posts: 309, viewsComplete: false },
+        },
+      },
+      {
+        id: 'clayton.financial', name: 'Clayton Financial', handle: 'clayton.financial', category: 'creators',
+        platforms: {
+          instagram: { handle: 'clayton.financial', views: 1000, viewsCounted: 6, posts: 400, viewsComplete: false },
+        },
+      },
+    ],
+    history: [
+      {
+        checkedAt: '2026-12-03T00:00:00.000Z',
+        accounts: {
+          claytoncuteri: { instagram: { views: 280084 }, youtube: { views: 18887423 } },
+          brandon_conceicao: { instagram: { views: 290391 } },
+          drserbyn: { instagram: { views: 25718 } },
+        },
+      },
+      {
+        checkedAt: '2026-12-03T01:00:00.000Z',
+        accounts: {
+          claytoncuteri: { instagram: { views: 280084 }, youtube: { views: 18887443 } },
+          brandon_conceicao: { instagram: { views: 290391 } },
+          drserbyn: { instagram: { views: 25718 } },
+        },
+      },
+    ],
+  };
+  assert.equal(instagramSampleEstimate(snapshot.accounts[0]).views, 49714910);
+  assert.equal(instagramSampleEstimate(snapshot.accounts[1]).views, 15432207);
+  assert.equal(instagramSampleEstimate(snapshot.accounts[2]), null);
+  const once = withViewEstimates(snapshot);
+  const twice = withViewEstimates(once);
+  const clayton = once.accounts[0].platforms;
+  const brandon = once.accounts[1].platforms.instagram;
+  assert.equal(clayton.instagram.views, 49714910);
+  assert.equal(clayton.instagram.viewsSample, 280084);
+  assert.equal(clayton.instagram.likes, 39203);
+  assert.equal(clayton.youtube.views, 18887443);
+  assert.match(clayton.instagram.viewsNote, /average of 6 posts/);
+  assert.equal(brandon.views, 15432207);
+  assert.equal(brandon.likes, 44707);
+  assert.equal(once.accounts[2].platforms.instagram.views, 25718);
+  assert.equal(once.accounts[2].platforms.instagram.viewsEstimated, undefined);
+  assert.equal(once.accounts[3].platforms.instagram.views, 1000);
+  assert.equal(once.projection.recorded, 1000 + (49714910 - 280084) + (15432207 - 290391));
+  assert.equal(twice.accounts[0].platforms.instagram.views, 49714910);
+  assert.equal(twice.projection.recorded, once.projection.recorded);
+  assert.equal(once.history[0].accounts.claytoncuteri.instagram.views, 49714910);
+  assert.equal(once.history[0].accounts.drserbyn.instagram.views, 25718);
+  assert.equal(twice.history[1].accounts.claytoncuteri.instagram.views, 49714910);
+  const view = aggregate(once);
+  assert.equal(view.views, 49714910 + 18887443 + 15432207 + 25718 + 1000);
+  assert.match(sampleEstimateNote(view.accounts), /Clayton Cuteri \(@claytoncuteri\) and Brandon Conceicao \(@brandon_conceicao\)/);
+  assert.match(sampleEstimateNote(view.accounts), /do not|only posts with recorded counts/i);
+  const youtubeOnly = aggregate(once, { categories: ['all'], platforms: ['youtube'] });
+  assert.equal(sampleEstimateNote(youtubeOnly.accounts), 'Across connected accounts. Instagram views, likes and comments include only posts with recorded counts.');
+  const rate = measuredRate(once.history, { accounts: once.accounts });
+  assert.ok(Math.abs(rate.perSecond - (20 / 3600)) < 1e-9);
+  const grown = withViewEstimates({
+    accounts: [{
+      ...snapshot.accounts[0],
+      platforms: { instagram: { ...snapshot.accounts[0].platforms.instagram, posts: 1066 } },
+    }],
+  });
+  assert.equal(grown.accounts[0].platforms.instagram.views, Math.round(280084 * 1066 / 6));
+  const complete = instagramSampleEstimate({
+    id: 'claytoncuteri',
+    platforms: { instagram: { handle: 'claytoncuteri', views: 500, viewsCounted: 10, posts: 10 } },
+  });
+  assert.equal(complete, null);
+});
+
+test('the live total keeps the hours since the snapshot and then ticks forward', () => {
+  const anchor = Date.parse('2026-12-03T12:55:14.318Z');
+  const recorded = 135406696;
+  const perSecond = 0.73;
+  const later = anchor + 3 * 3600 * 1000;
+  const projected = estimateAt({ perSecond, anchorAt: new Date(anchor).toISOString() }, recorded, later);
+  assert.equal(projected.mode, 'estimate');
+  assert.equal(projected.value, Math.floor(recorded + perSecond * 3 * 3600));
+  const counter = createLiveCounter();
+  counter.push(projected.value, perSecond, later);
+  const ticked = counter.sample(later + 5000);
+  assert.ok(ticked > projected.value + 3);
+  assert.ok(ticked < projected.value + 4);
 });

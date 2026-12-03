@@ -1,5 +1,6 @@
 import { DEFAULT_FILTER, aggregate, growthFor, rankAccounts, toggleSelection } from '/lib/aggregate.js';
-import { chooseRate, measuredRate } from '/lib/project.js';
+import { sampleEstimateNote, withViewEstimates } from '/lib/estimate.js';
+import { chooseRate, estimateAt, measuredRate } from '/lib/project.js';
 import { createLiveCounter, introDisplay, INTRO_MS } from '/lib/live.js';
 import { PLATFORM_LABELS, PLATFORM_ORDER } from '/lib/platforms.js';
 
@@ -148,6 +149,8 @@ function retarget(reset) {
   const now = Date.now();
   view = state.snapshot ? aggregate(state.snapshot, currentFilter()) : null;
   totals = state.snapshot ? aggregate(state.snapshot, totalsFilter()) : null;
+  const note = q('[data-note]');
+  if (note && totals) note.textContent = sampleEstimateNote(totals.accounts);
   if (!totals || typeof totals.views !== 'number') {
     counter = createLiveCounter();
     state.rate = 0;
@@ -156,7 +159,9 @@ function retarget(reset) {
     const choice = chooseRate(measured.perSecond, totals.velocityPerSecond);
     if (reset) counter = createLiveCounter();
     state.rate = choice.perSecond;
-    counter.push(totals.views, choice.perSecond, now);
+    const anchorAt = state.snapshot.projection?.anchorAt || state.snapshot.checkedAt;
+    const projected = estimateAt({ perSecond: choice.perSecond, anchorAt }, totals.views, now, false);
+    counter.push(projected.value, choice.perSecond, now);
   }
   if (heroHasNumber()) beginIntro(now);
   paintFigure(now);
@@ -350,9 +355,13 @@ function renderBoard() {
       ? `${fmt(platformTotal.views)} views`
       : typeof platformTotal.followers === 'number' ? `${fmt(platformTotal.followers)} followers` : '';
     if (id === 'instagram') {
-      line.textContent = ['views', 'followers', 'likes'].map(key =>
-        Number.isFinite(platformTotal[key]) ? `${fmt(platformTotal[key])} ${key === 'followers' ? key : 'recorded ' + key}` : `${key} unavailable`
-      ).join(' · ');
+      const estimated = totals.accounts.some((account) => account.rowPlatforms?.some((platform) => platform.id === 'instagram' && platform.viewsEstimated));
+      line.textContent = ['views', 'followers', 'likes'].map(key => {
+        if (!Number.isFinite(platformTotal[key])) return `${key} unavailable`;
+        if (key === 'followers') return `${fmt(platformTotal[key])} followers`;
+        if (key === 'views' && estimated) return `${fmt(platformTotal[key])} views`;
+        return `${fmt(platformTotal[key])} recorded ${key}`;
+      }).join(' · ');
     }
     chip.append(title, line);
     chips.append(chip);
@@ -526,7 +535,7 @@ async function loadSnapshot() {
       if (!response.ok) throw new Error(`Feed HTTP ${response.status}`);
       const data = await response.json();
       if (data.schemaVersion !== 1 || !Array.isArray(data.accounts)) throw new Error('Unexpected feed');
-      state.snapshot = data;
+      state.snapshot = withViewEstimates(data);
       state.error = '';
       return;
     } catch (error) {
@@ -579,5 +588,5 @@ if (page === 'accounts') {
 
 poll();
 setInterval(poll, 60000);
-setInterval(paintFigure, 1000);
+setInterval(() => paintFigure(), 1000);
 document.addEventListener('visibilitychange', () => { if (!document.hidden) poll(); });

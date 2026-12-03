@@ -174,11 +174,12 @@ export async function collectTikTokPublic(handle) {
 function preferViews(current, incoming) {
   if (!incoming || typeof incoming.views !== 'number') return current;
   if (!current || typeof current.views !== 'number') return incoming;
-  if (incoming.viewsComplete && !current.viewsComplete) return incoming;
-  if (current.viewsComplete && !incoming.viewsComplete) return current;
   const incomingCoverage = incoming.viewsCounted ?? 0;
   const currentCoverage = current.viewsCounted ?? 0;
-  return incomingCoverage > currentCoverage ? incoming : current;
+  if (incomingCoverage !== currentCoverage) return incomingCoverage > currentCoverage ? incoming : current;
+  if (incoming.viewsComplete && !current.viewsComplete) return incoming;
+  if (current.viewsComplete && !incoming.viewsComplete) return current;
+  return incoming.views >= current.views ? incoming : current;
 }
 
 export function mergeTikTokObservations(publicResult, apifyResult) {
