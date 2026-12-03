@@ -107,7 +107,7 @@ Keep the vanilla page. A typical mount is `america.co/views`:
 
 Do not point this page at `/api/movement-feed`. That feed is a different rollup (GIPHY and websites). This one is account-level and uses `/api/views-feed`.
 
-Edit accounts in `accounts.json`. Each entry has `id`, `handle`, `name`, `category` (`quests`, `fan`, or `creators`), and `platforms`. A platform object is `{ "handle": "...", "id": "optional" }`. Omit a platform that should not be tracked. Instagram handles that are not confirmed on america.co are omitted on purpose; add them when they are confirmed.
+Edit accounts in `accounts.json`. Each entry has `id`, `handle`, `name`, `category` (`quests`, `fan`, or `creators`), and `platforms`. A platform object is `{ "handle": "...", "id": "optional" }`. Omit a platform that should not be tracked. Add `"enabled": false` to keep an account listed without collecting or counting it (the optional "Clayton Cuteri language channels" entry starts that way; set it to `true` to include it). Instagram handles that are not confirmed on america.co are omitted on purpose; add them when they are confirmed.
 
 ## Add your verified totals
 

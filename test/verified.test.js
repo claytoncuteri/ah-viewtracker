@@ -7,6 +7,8 @@ import { loadVerifiedFiles, snapshotVerified, validateVerifiedFile, withVerified
 import { withViewEstimates } from '../lib/estimate.js';
 import { aggregate } from '../lib/aggregate.js';
 import { measuredRate } from '../lib/project.js';
+import { activeConfig } from '../lib/build.js';
+import { platformTargets } from '../lib/platforms.js';
 import { platformViewTag, staleLine, totalLabel, verifiedLine, viewsBreakdownLine } from '../lib/labels.js';
 
 const NOW = Date.parse('2026-12-03T12:00:00.000Z');
@@ -142,4 +144,15 @@ test('with no estimates or owner files, the label says every view was counted', 
   assert.equal(totalLabel(view), 'Live view feed');
   assert.equal(viewsBreakdownLine(view), 'All views counted from public pages.');
   assert.equal(staleLine(view.stale), '');
+});
+
+test('accounts with enabled false are listed but not collected', async () => {
+  const config = JSON.parse(await readFile(path.join(process.cwd(), 'accounts.json'), 'utf8'));
+  const optional = config.accounts.find((account) => account.id === 'claytoncuteri_languages');
+  assert.equal(optional.enabled, false);
+  assert.equal(activeConfig(config).accounts.some((account) => account.id === 'claytoncuteri_languages'), false);
+  assert.equal(activeConfig(config).accounts.length, config.accounts.length - 1);
+  assert.equal(activeConfig({ accounts: [{ ...optional, enabled: true }] }).accounts.length, 1);
+  assert.equal(platformTargets('facebook', optional.platforms.facebook)[0].url, 'https://www.facebook.com/profile.php?id=61596841164364');
+  assert.equal(platformTargets('youtube', optional.platforms.youtube).length, 5);
 });
