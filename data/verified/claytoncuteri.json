@@ -1,0 +1,20 @@
+{
+  "handle": "claytoncuteri",
+  "note": "Lifetime reach from Clayton's own analytics. YouTube is left to the public channel count, which already matches his YouTube Studio total.",
+  "totals": [
+    {
+      "platform": "instagram",
+      "views": 246000000,
+      "as_of": "2026-11-23",
+      "source": "owner-verified: Meta exports and reel view counts",
+      "note": "@claytoncuteri: sum of the view counts on every reel on the profile (246,042,578), rounded. Meta Insights shows 214.7M for the last two years alone."
+    },
+    {
+      "platform": "facebook",
+      "views": 70100000,
+      "as_of": "2026-11-21",
+      "source": "owner-verified: Meta/YouTube exports",
+      "note": "Clayton A. Cuteri Page, Meta Business Suite views from Nov 22, 2024 to Nov 21, 2026 (the longest range Meta shows), so a floor. The clayton.cuteri.2025 profile is not included."
+    }
+  ]
+}

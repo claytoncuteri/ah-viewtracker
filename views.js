@@ -1,8 +1,10 @@
 import { DEFAULT_FILTER, aggregate, growthFor, rankAccounts, toggleSelection } from '/lib/aggregate.js';
 import { sampleEstimateNote, withViewEstimates } from '/lib/estimate.js';
+import { snapshotVerified, withVerifiedTotals } from '/lib/verified.js';
 import { chooseRate, estimateAt, measuredRate } from '/lib/project.js';
 import { createLiveCounter, introDisplay, INTRO_MS } from '/lib/live.js';
 import { PLATFORM_LABELS, PLATFORM_ORDER } from '/lib/platforms.js';
+import { platformViewTag, staleLine, totalLabel, verifiedLine, viewsBreakdownLine } from '/lib/labels.js';
 
 const CATEGORIES = [
   { id: 'all', label: 'All' },
@@ -145,12 +147,29 @@ function paintFigure(now = Date.now()) {
   if (figure.getAttribute('aria-label') !== spoken) figure.setAttribute('aria-label', spoken);
 }
 
+function setLine(selector, text) {
+  const node = q(selector);
+  if (!node) return;
+  node.textContent = text;
+  node.hidden = !text;
+}
+
+/** Counted, owner-verified, and estimated views are named separately, and stale sources are listed. */
+function paintLabels() {
+  const label = q('[data-label]');
+  if (label && totals) label.textContent = totalLabel(totals);
+  setLine('[data-breakdown]', totals ? viewsBreakdownLine(totals) : '');
+  setLine('[data-verified]', totals ? verifiedLine(totals.accounts) : '');
+  setLine('[data-stale]', totals ? staleLine(totals.stale) : '');
+}
+
 function retarget(reset) {
   const now = Date.now();
   view = state.snapshot ? aggregate(state.snapshot, currentFilter()) : null;
   totals = state.snapshot ? aggregate(state.snapshot, totalsFilter()) : null;
   const note = q('[data-note]');
   if (note && totals) note.textContent = sampleEstimateNote(totals.accounts);
+  paintLabels();
   if (!totals || typeof totals.views !== 'number') {
     counter = createLiveCounter();
     state.rate = 0;
@@ -226,7 +245,8 @@ function platformLine(platform) {
   const metric = state.sort === 'growth' ? 'views' : state.sort;
   const value = platform[metric];
   if (Number.isFinite(value)) {
-    detail.textContent = ` ${value.toLocaleString('en-US')} ${metric}`;
+    const tag = metric === 'views' ? platformViewTag(platform) : platformViewTag({ status: platform.status, observedAt: platform.observedAt });
+    detail.textContent = ` ${value.toLocaleString('en-US')} ${metric}${tag}`;
   } else {
     detail.className = 'av-missing';
     detail.textContent = ` · ${metric} unavailable`;
@@ -252,11 +272,19 @@ function detailCard(platform) {
     line.textContent = `${label} · ${value.toLocaleString('en-US')}`;
     card.append(line);
   }
-  if (platform.id === 'instagram') {
+  if (platform.id === 'instagram' || platform.status === 'stale') {
     const status = document.createElement('p');
     const date = platform.observedAt ? new Date(platform.observedAt).toLocaleString() : null;
-    status.textContent = [date && `Last reading · ${date}`, platform.error, platform.views == null && 'View count unavailable'].filter(Boolean).join(' · ');
+    status.textContent = [platform.status === 'stale' && 'Stale', date && `Last good reading · ${date}`, platform.error, platform.views == null && 'View count unavailable'].filter(Boolean).join(' · ');
     card.append(status);
+  }
+  if (platform.viewsVerified === true && platform.viewsProof) {
+    const proof = document.createElement('a');
+    proof.href = platform.viewsProof;
+    proof.target = '_blank';
+    proof.rel = 'noopener noreferrer';
+    proof.textContent = 'Owner’s proof';
+    card.append(proof);
   }
   if (platform.viewsNote || platform.recentNote) {
     const note = document.createElement('p');
@@ -359,10 +387,16 @@ function renderBoard() {
       line.textContent = ['views', 'followers', 'likes'].map(key => {
         if (!Number.isFinite(platformTotal[key])) return `${key} unavailable`;
         if (key === 'followers') return `${fmt(platformTotal[key])} followers`;
-        if (key === 'views' && estimated) return `${fmt(platformTotal[key])} views`;
+        if (key === 'views' && (estimated || platformTotal.verified)) return `${fmt(platformTotal[key])} views`;
         return `${fmt(platformTotal[key])} recorded ${key}`;
       }).join(' · ');
     }
+    const kinds = [
+      platformTotal.verified && 'includes owner-verified',
+      platformTotal.estimated && 'includes estimates',
+      platformTotal.stale && 'some stale',
+    ].filter(Boolean);
+    if (kinds.length) line.textContent += ` (${kinds.join(', ')})`;
     chip.append(title, line);
     chips.append(chip);
   }
@@ -535,7 +569,7 @@ async function loadSnapshot() {
       if (!response.ok) throw new Error(`Feed HTTP ${response.status}`);
       const data = await response.json();
       if (data.schemaVersion !== 1 || !Array.isArray(data.accounts)) throw new Error('Unexpected feed');
-      state.snapshot = withViewEstimates(data);
+      state.snapshot = withViewEstimates(withVerifiedTotals(data, snapshotVerified(data)));
       state.error = '';
       return;
     } catch (error) {

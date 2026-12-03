@@ -387,7 +387,6 @@
       "handle": "brandon_conceicao",
       "name": "Brandon Conceicao",
       "category": "creators",
-      "notes": "X @ClaytonCuteri was listed under Brandon and is Clayton Cuteri's account, so it is configured there.",
       "platforms": {
         "tiktok": { "handle": "masteryourmind963" },
         "instagram": { "handle": "brandon_conceicao" },
@@ -502,6 +501,19 @@
         "tiktok": { "handle": "evolutionarybrandon" },
         "instagram": { "handle": "evolutionarybrandon" },
         "youtube": { "handle": "evolutionarybrandon" }
+      }
+    },
+    {
+      "id": "claytoncuteri_languages",
+      "handle": "claytoncuteri_languages",
+      "name": "Clayton Cuteri language channels",
+      "category": "creators",
+      "enabled": false,
+      "notes": "Optional. Clayton's Spanish, Arabic, Portuguese, French, and Hindi channels, which post translated versions of his reels. Off by default; set enabled to true to count them.",
+      "platforms": {
+        "instagram": { "handles": ["claytoncuteriespanol", "claytoncuteriarabic", "claytoncuteriportugues", "claytoncuterifrancais", "claytoncuterihindi"] },
+        "youtube": { "handles": ["ClaytonCuteriEspanol", "ClaytonCuteriArabic", "ClaytonCuteriPortugues", "ClaytonCuteriFrancais", "ClaytonCuteriHindi"] },
+        "facebook": { "handles": ["61596841164364", "61596716947452", "61597085483041", "61596788618077", "61597075347955"] }
       }
     }
   ]

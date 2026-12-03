@@ -1,10 +1,25 @@
 import { loadDotEnv } from '../lib/env.js';
 import { collectAll, loadConfig } from '../lib/build.js';
+import path from 'node:path';
 import { readSnapshot, writeSnapshot } from '../lib/store.js';
+import { loadVerifiedFiles } from '../lib/verified.js';
 
 loadDotEnv();
 
 const isDirect = process.argv[1] && process.argv[1].endsWith('run.js');
+
+/**
+ * Owner-verified totals from data/verified/*.json are copied into the snapshot,
+ * so the feed and the static snapshot both carry them. If the folder is not
+ * available (for example inside a serverless bundle), the last stored set is kept.
+ */
+async function verifiedTotals(config, previous) {
+  const accountIds = new Set(config.accounts.map((account) => account.id));
+  const { files, problems, missing } = await loadVerifiedFiles(path.join(process.cwd(), 'data', 'verified'), { accountIds });
+  for (const problem of problems) console.log(`Skipped data/verified/${problem.file}: ${problem.errors.join(' ')}`);
+  if (missing) return Array.isArray(previous?.verified) ? previous.verified : [];
+  return files;
+}
 
 export async function collectAndStore({ env = process.env } = {}) {
   const config = await loadConfig();
@@ -26,6 +41,7 @@ export async function collectAndStore({ env = process.env } = {}) {
       console.log(`[${accounts.length}/${config.accounts.length}] ${account.handle}${parts.length ? `  ${parts.join(' | ')}` : ''}`);
     },
   });
+  snapshot.verified = await verifiedTotals(config, previous);
   const stored = await writeSnapshot(snapshot);
   return { snapshot, stored };
 }
