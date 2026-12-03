@@ -1,0 +1,145 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { mkdtemp, readFile, writeFile } from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
+import { loadVerifiedFiles, snapshotVerified, validateVerifiedFile, withVerifiedTotals } from '../lib/verified.js';
+import { withViewEstimates } from '../lib/estimate.js';
+import { aggregate } from '../lib/aggregate.js';
+import { measuredRate } from '../lib/project.js';
+import { platformViewTag, staleLine, totalLabel, verifiedLine, viewsBreakdownLine } from '../lib/labels.js';
+
+const NOW = Date.parse('2026-12-03T12:00:00.000Z');
+const good = () => ({
+  handle: 'claytoncuteri',
+  totals: [
+    { platform: 'instagram', views: 246000000, as_of: '2026-11-23', source: 'owner-verified: Meta exports' },
+    { platform: 'facebook', views: 70100000, as_of: '2026-11-21', source: 'owner-verified: Meta exports', proof: 'https://example.com/a.png' },
+  ],
+});
+
+test('a well-formed owner file passes', () => {
+  const checked = validateVerifiedFile(good(), { handle: 'claytoncuteri', accountIds: new Set(['claytoncuteri']), now: NOW });
+  assert.equal(checked.ok, true, checked.errors.join(' '));
+});
+
+test('owner files reject private fields, future dates, missing sources, and bad values', () => {
+  const check = (mutate, handle = 'claytoncuteri') => {
+    const data = good();
+    mutate(data);
+    return validateVerifiedFile(data, { handle, accountIds: new Set(['claytoncuteri']), now: NOW });
+  };
+  assert.equal(check((d) => { d.account_id = '1784'; }).ok, false);
+  assert.equal(check((d) => { d.totals[0].revenue = 100; }).ok, false);
+  assert.equal(check((d) => { d.totals[0].access_token = 'x'; }).ok, false);
+  assert.equal(check((d) => { d.totals[0].as_of = '2026-12-10'; }).ok, false);
+  assert.equal(check((d) => { d.totals[0].as_of = '2026-02-30'; }).ok, false);
+  assert.equal(check((d) => { delete d.totals[0].source; }).ok, false);
+  assert.equal(check((d) => { d.totals[0].source = ' '; }).ok, false);
+  assert.equal(check((d) => { d.totals[0].views = -1; }).ok, false);
+  assert.equal(check((d) => { d.totals[0].views = '246M'; }).ok, false);
+  assert.equal(check((d) => { d.totals[0].platform = 'myspace'; }).ok, false);
+  assert.equal(check((d) => { d.totals[1].platform = 'instagram'; }).ok, false);
+  assert.equal(check((d) => { d.totals[1].proof = 'http://example.com'; }).ok, false);
+  assert.equal(check((d) => { d.totals = []; }).ok, false);
+  assert.equal(check(() => {}, 'someone_else').ok, false);
+  assert.equal(validateVerifiedFile({ ...good(), handle: 'nobody' }, { accountIds: new Set(['claytoncuteri']), now: NOW }).ok, false);
+});
+
+test('every file in data/verified is valid and names an account in accounts.json', async () => {
+  const config = JSON.parse(await readFile(path.join(process.cwd(), 'accounts.json'), 'utf8'));
+  const accountIds = new Set(config.accounts.map((account) => account.id));
+  const { files, problems } = await loadVerifiedFiles(path.join(process.cwd(), 'data', 'verified'), { accountIds });
+  assert.deepEqual(problems, []);
+  assert.ok(files.length >= 1);
+});
+
+test('loading skips templates and reports broken files without throwing', async () => {
+  const dir = await mkdtemp(path.join(os.tmpdir(), 'verified-'));
+  await writeFile(path.join(dir, '_template.json'), '{"handle":"x"}');
+  await writeFile(path.join(dir, 'claytoncuteri.json'), JSON.stringify(good()));
+  await writeFile(path.join(dir, 'broken.json'), '{nope');
+  const { files, problems, missing } = await loadVerifiedFiles(dir, { now: NOW });
+  assert.equal(missing, false);
+  assert.equal(files.length, 1);
+  assert.deepEqual(problems.map((item) => item.file), ['broken.json']);
+  const gone = await loadVerifiedFiles(path.join(dir, 'missing'));
+  assert.equal(gone.missing, true);
+});
+
+function sampleSnapshot() {
+  return {
+    projection: { recorded: 1000, perSecond: 0.5, anchorAt: '2026-12-03T00:00:00.000Z' },
+    verified: [good()],
+    accounts: [
+      {
+        id: 'claytoncuteri', name: 'Clayton Cuteri', handle: 'claytoncuteri', category: 'creators',
+        platforms: {
+          instagram: { handle: 'claytoncuteri', status: 'stale', observedAt: '2026-11-23T20:54:31.673Z', views: 280084, likes: 39203, followers: 643273, viewsCounted: 6, posts: 1065, viewsComplete: false },
+          youtube: { handle: 'ClaytonCuteriACP', status: 'partial', views: 18887443, viewsComplete: false },
+          facebook: { handle: 'Clayton-A-Cuteri', status: 'stale', observedAt: '2026-12-03T15:32:53.814Z', views: null, followers: 898758 },
+        },
+      },
+      {
+        id: 'brandon_conceicao', name: 'Brandon Conceicao', handle: 'brandon_conceicao', category: 'creators',
+        platforms: {
+          instagram: { handle: 'brandon_conceicao', status: 'stale', observedAt: '2026-11-23T20:54:31.673Z', views: 290391, viewsCounted: 7, posts: 372, viewsComplete: false },
+        },
+      },
+    ],
+    history: [
+      { checkedAt: '2026-12-03T00:00:00.000Z', accounts: { claytoncuteri: { instagram: { views: 280084 }, youtube: { views: 18887423 } }, brandon_conceicao: { instagram: { views: 290391 } } } },
+      { checkedAt: '2026-12-03T01:00:00.000Z', accounts: { claytoncuteri: { instagram: { views: 280084 }, youtube: { views: 18887443 } }, brandon_conceicao: { instagram: { views: 290391 } } } },
+    ],
+  };
+}
+
+test('owner-verified totals replace the public reading and the estimate, and are applied once', () => {
+  const raw = sampleSnapshot();
+  const once = withViewEstimates(withVerifiedTotals(raw, snapshotVerified(raw)));
+  const twice = withViewEstimates(withVerifiedTotals(once, snapshotVerified(once)));
+  const ig = once.accounts[0].platforms.instagram;
+  assert.equal(ig.views, 246000000);
+  assert.equal(ig.viewsVerified, true);
+  assert.equal(ig.viewsEstimated, undefined);
+  assert.equal(ig.viewsPublic, 280084);
+  assert.equal(ig.viewsAsOf, '2026-11-23');
+  assert.equal(ig.likes, 39203);
+  assert.equal(ig.followers, 643273);
+  assert.equal(once.accounts[0].platforms.facebook.views, 70100000);
+  assert.equal(once.accounts[0].platforms.facebook.viewsProof, 'https://example.com/a.png');
+  assert.equal(once.accounts[0].platforms.youtube.views, 18887443);
+  assert.equal(once.accounts[1].platforms.instagram.viewsEstimated, true);
+  assert.equal(once.accounts[1].platforms.instagram.views, 15432207);
+  assert.deepEqual(twice.accounts, once.accounts);
+  assert.equal(twice.projection.recorded, once.projection.recorded);
+  assert.equal(once.projection.recorded, 1000 + (246000000 - 280084) + 70100000 + (15432207 - 290391));
+  assert.equal(once.history[0].accounts.claytoncuteri.instagram.views, 246000000);
+  assert.equal(once.history[0].accounts.claytoncuteri.facebook.views, 70100000);
+  const rate = measuredRate(once.history, { accounts: once.accounts });
+  assert.ok(Math.abs(rate.perSecond - (20 / 3600)) < 1e-9);
+  assert.equal(withVerifiedTotals(raw, []), raw);
+});
+
+test('the total is split into counted, owner-verified, and estimated views, and stale reads are named', () => {
+  const raw = sampleSnapshot();
+  const view = aggregate(withViewEstimates(withVerifiedTotals(raw, snapshotVerified(raw))));
+  assert.equal(view.countedViews, 18887443);
+  assert.equal(view.verifiedViews, 246000000 + 70100000);
+  assert.equal(view.estimatedViews, 15432207);
+  assert.equal(view.countedViews + view.verifiedViews + view.estimatedViews, view.views);
+  assert.equal(totalLabel(view), 'Live view feed · includes estimates');
+  assert.match(viewsBreakdownLine(view), /Counted from public pages 18,887,443 · Verified by owners 316,100,000 · Estimated 15,432,207/);
+  assert.equal(verifiedLine(view.accounts), 'Verified by owner: Clayton Cuteri (Instagram as of 2026-11-23, Facebook as of 2026-11-21).');
+  assert.equal(staleLine(view.stale), 'Stale (latest read failed, last good numbers shown): Instagram 2 accounts, oldest from 11/23 · Facebook 1 account, oldest from 12/3.');
+  assert.equal(platformViewTag(view.accounts[1].rowPlatforms[0]), ' (estimated; stale, last read 11/23)');
+});
+
+test('with no estimates or owner files, the label says every view was counted', () => {
+  const view = aggregate({
+    accounts: [{ id: 'a', name: 'A', handle: 'a', category: 'quests', platforms: { tiktok: { handle: 'a', status: 'available', views: 10 } } }],
+  });
+  assert.equal(totalLabel(view), 'Live view feed');
+  assert.equal(viewsBreakdownLine(view), 'All views counted from public pages.');
+  assert.equal(staleLine(view.stale), '');
+});

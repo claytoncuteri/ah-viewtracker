@@ -1,0 +1,14 @@
+{
+  "handle": "your_account_id_from_accounts_json",
+  "note": "Optional. One line about these numbers.",
+  "totals": [
+    {
+      "platform": "instagram",
+      "views": 1234567,
+      "as_of": "2026-12-03",
+      "source": "owner-verified: Meta Business Suite export",
+      "proof": "https://example.com/optional-public-screenshot.png",
+      "note": "Optional. What the number covers, for example a date range."
+    }
+  ]
+}

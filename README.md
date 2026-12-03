@@ -109,11 +109,30 @@ Do not point this page at `/api/movement-feed`. That feed is a different rollup 
 
 Edit accounts in `accounts.json`. Each entry has `id`, `handle`, `name`, `category` (`quests`, `fan`, or `creators`), and `platforms`. A platform object is `{ "handle": "...", "id": "optional" }`. Omit a platform that should not be tracked. Instagram handles that are not confirmed on america.co are omitted on purpose; add them when they are confirmed.
 
+## Add your verified totals
+
+Public pages often show only part of an account's views (Instagram shows a few recent reels, Facebook shows none). An account owner can add the lifetime number from their own analytics, and the page will use it for that platform, labeled "Verified by owner" with its date.
+
+1. Copy `data/verified/_template.json` to `data/verified/<id>.json`, where `<id>` is your account's `id` in `accounts.json`.
+2. Fill in one entry per platform:
+   - `platform`: `tiktok`, `instagram`, `youtube`, `x`, or `facebook`
+   - `views`: a whole number
+   - `as_of`: the date you read it, like `2026-12-03` (no future dates)
+   - `source`: where it came from, like `owner-verified: YouTube Studio export`
+   - `proof` (optional): an https link to a public screenshot or report
+   - `note` (optional): what the number covers, for example a date range
+3. Open a pull request. `npm test` checks every file in `data/verified/`.
+
+Only public reach numbers belong here. Any other field (account IDs, tokens, revenue, income) makes the test fail, so private data cannot slip in. Files starting with `_` are templates and are ignored. Update the file whenever you have a newer number; it is not refreshed automatically.
+
+How it is used: each collect copies the files into the snapshot (`verified`), and the feed applies them. A verified number replaces the public reading and any estimate for that platform only; followers, likes, and comments still come from the public read. The home page splits the total into counted, owner-verified, and estimated views, and lists stale sources (a failed read that is showing the last good numbers).
+
 ## Counting rules
 
 - Missing, failed, and unconfigured readings are `null`. Sums skip `null`. They do not become zero.
 - An observed zero stays zero. Brandon Debates currently has a public profile with no videos, so its view count is 0.
-- A failed collect keeps the previous numbers and marks that platform stale.
+- A failed collect keeps the previous numbers and marks that platform stale. Stale platforms are listed under the total and tagged on the accounts page with the date of the last good reading.
+- Owner-verified totals (see above) take the place of the public reading or estimate for that platform and are counted separately from estimates.
 - A successful collect that leaves a field empty keeps the previous number for that field.
 - TikTok embed play counts are marked partial when fewer videos come back than the profile lists.
 - YouTube’s recent-video likes and comments are not lifetime totals and are not added to those columns.
